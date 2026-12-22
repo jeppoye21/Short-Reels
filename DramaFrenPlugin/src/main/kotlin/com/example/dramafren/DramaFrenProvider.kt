@@ -1,30 +1,79 @@
 package com.example.dramafren
 
-import com.lagradost.cloudstream3.*
-import com.lagradost.cloudstream3.LoadResponse.Companion.addActors
+import com.lagradost.cloudstream3.HomePageResponse
+import com.lagradost.cloudstream3.LoadResponse
+import com.lagradost.cloudstream3.MainAPI
+import com.lagradost.cloudstream3.MainPageRequest
+import com.lagradost.cloudstream3.SearchResponse
+import com.lagradost.cloudstream3.SubtitleFile
+import com.lagradost.cloudstream3.TvType
+import com.lagradost.cloudstream3.app
+import com.lagradost.cloudstream3.fixUrlNull
+import com.lagradost.cloudstream3.mainPageOf
+import com.lagradost.cloudstream3.newHomePageResponse
+import com.lagradost.cloudstream3.newTvSearchResponse
+import com.lagradost.cloudstream3.newTvSeriesLoadResponse
 import com.lagradost.cloudstream3.utils.ExtractorLink
+import com.lagradost.cloudstream3.utils.Qualities
 
 class DramaFrenProvider : MainAPI() {
-    override var mainUrl = "https://dramabox.dramafren.org"
+    override var mainUrl = "https://example.com"
     override var name = "DramaFren (DramaBox)"
-    override var supportedTypes = setOf(TvType.AsianDrama, TvType.TvSeries)
+    override val hasMainPage = true
     override var lang = "en"
-    override var hasMainPage = true
+    override val supportedTypes = setOf(TvType.AsianDrama, TvType.TvSeries)
+
+    override val mainPage = mainPageOf(
+        "$mainUrl/trending" to "Trending",
+        "$mainUrl/latest" to "Latest"
+    )
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
-        return newHomePageResponse(
-            list = emptyList(),
-            hasNext = false
-        )
+        val doc = app.get(request.data).document
+        val items = doc.select("a").mapNotNull { el ->
+            val title = el.attr("title").ifBlank { el.text().trim() }
+            val href = fixUrlNull(el.attr("href")) ?: return@mapNotNull null
+            if (title.isBlank()) return@mapNotNull null
+
+            val poster = el.selectFirst("img")?.let { img ->
+                fixUrlNull(img.attr("data-src").ifBlank { img.attr("src") })
+            }
+
+            newTvSearchResponse(title, href, TvType.AsianDrama) {
+                posterUrl = poster
+            }
+        }
+        return newHomePageResponse(request.name, items)
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
-        return emptyList()
+        val doc = app.get("$mainUrl/search?q=$query").document
+        return doc.select("a").mapNotNull { el ->
+            val title = el.attr("title").ifBlank { el.text().trim() }
+            val href = fixUrlNull(el.attr("href")) ?: return@mapNotNull null
+            if (title.isBlank()) return@mapNotNull null
+
+            val poster = el.selectFirst("img")?.let { img ->
+                fixUrlNull(img.attr("data-src").ifBlank { img.attr("src") })
+            }
+
+            newTvSearchResponse(title, href, TvType.AsianDrama) {
+                posterUrl = poster
+            }
+        }
     }
 
     override suspend fun load(url: String): LoadResponse {
-        return newTvSeriesLoadResponse(name, url, TvType.AsianDrama, emptyList()) {
-            plot = "Temporary stub while verifying CloudStream snapshot API."
+        val doc = app.get(url).document
+        val title = doc.selectFirst("h1")?.text()?.trim().orEmpty().ifBlank { name }
+        val poster = doc.selectFirst("img")?.let { img ->
+            fixUrlNull(img.attr("data-src").ifBlank { img.attr("src") })
+        }
+        val plot = doc.selectFirst("meta[name=description]")?.attr("content")?.trim()
+
+        return newTvSeriesLoadResponse(title, url, TvType.AsianDrama, emptyList()) {
+            posterUrl = poster
+            this.plot = plot
         }
     }
 
@@ -34,6 +83,15 @@ class DramaFrenProvider : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-        return false
+        callback.invoke(
+            ExtractorLink(
+                source = this.name,
+                name = this.name,
+                url = data,
+                referer = mainUrl,
+                quality = Qualities.Unknown.value
+            )
+        )
+        return true
     }
 }
