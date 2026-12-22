@@ -11,10 +11,10 @@ import com.lagradost.cloudstream3.app
 import com.lagradost.cloudstream3.fixUrlNull
 import com.lagradost.cloudstream3.mainPageOf
 import com.lagradost.cloudstream3.newHomePageResponse
-import com.lagradost.cloudstream3.newTvSearchResponse
 import com.lagradost.cloudstream3.newTvSeriesLoadResponse
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.Qualities
+import com.lagradost.cloudstream3.utils.newExtractorLink
 
 class DramaFrenProvider : MainAPI() {
     override var mainUrl = "https://example.com"
@@ -30,7 +30,7 @@ class DramaFrenProvider : MainAPI() {
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
         val doc = app.get(request.data).document
-        val items = doc.select("a").mapNotNull { el ->
+        val items: List<SearchResponse> = doc.select("a").mapNotNull { el ->
             val title = el.attr("title").ifBlank { el.text().trim() }
             val href = fixUrlNull(el.attr("href")) ?: return@mapNotNull null
             if (title.isBlank()) return@mapNotNull null
@@ -39,7 +39,7 @@ class DramaFrenProvider : MainAPI() {
                 fixUrlNull(img.attr("data-src").ifBlank { img.attr("src") })
             }
 
-            newTvSearchResponse(title, href, TvType.AsianDrama) {
+            newTvSeriesLoadResponse(title, href, TvType.AsianDrama, emptyList()) {
                 posterUrl = poster
             }
         }
@@ -57,7 +57,7 @@ class DramaFrenProvider : MainAPI() {
                 fixUrlNull(img.attr("data-src").ifBlank { img.attr("src") })
             }
 
-            newTvSearchResponse(title, href, TvType.AsianDrama) {
+            newTvSeriesLoadResponse(title, href, TvType.AsianDrama, emptyList()) {
                 posterUrl = poster
             }
         }
@@ -84,13 +84,14 @@ class DramaFrenProvider : MainAPI() {
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         callback.invoke(
-            ExtractorLink(
+            newExtractorLink(
                 source = this.name,
                 name = this.name,
-                url = data,
-                referer = mainUrl,
+                url = data
+            ) {
+                referer = mainUrl
                 quality = Qualities.Unknown.value
-            )
+            }
         )
         return true
     }
