@@ -28,39 +28,33 @@ class DramaFrenProvider : MainAPI() {
         "$mainUrl/latest" to "Latest"
     )
 
-    override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
-        val doc = app.get(request.data).document
-        val items: List<SearchResponse> = doc.select("a").mapNotNull { el ->
+    private fun parseItems(htmlUrl: String): List<SearchResponse> {
+        val doc = kotlinx.coroutines.runBlocking { app.get(htmlUrl).document }
+        val results = mutableListOf<SearchResponse>()
+        for (el in doc.select("a")) {
             val title = el.attr("title").ifBlank { el.text().trim() }
-            val href = fixUrlNull(el.attr("href")) ?: return@mapNotNull null
-            if (title.isBlank()) return@mapNotNull null
+            val href = fixUrlNull(el.attr("href"))
+            if (title.isBlank() || href.isNullOrBlank()) continue
 
             val poster = el.selectFirst("img")?.let { img ->
                 fixUrlNull(img.attr("data-src").ifBlank { img.attr("src") })
             }
 
-            newTvSeriesLoadResponse(title, href, TvType.AsianDrama, emptyList()) {
+            val item: LoadResponse = newTvSeriesLoadResponse(title, href, TvType.AsianDrama, emptyList()) {
                 posterUrl = poster
             }
+            results.add(item)
         }
+        return results
+    }
+
+    override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
+        val items = parseItems(request.data)
         return newHomePageResponse(request.name, items)
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
-        val doc = app.get("$mainUrl/search?q=$query").document
-        return doc.select("a").mapNotNull { el ->
-            val title = el.attr("title").ifBlank { el.text().trim() }
-            val href = fixUrlNull(el.attr("href")) ?: return@mapNotNull null
-            if (title.isBlank()) return@mapNotNull null
-
-            val poster = el.selectFirst("img")?.let { img ->
-                fixUrlNull(img.attr("data-src").ifBlank { img.attr("src") })
-            }
-
-            newTvSeriesLoadResponse(title, href, TvType.AsianDrama, emptyList()) {
-                posterUrl = poster
-            }
-        }
+        return parseItems("$mainUrl/search?q=$query")
     }
 
     override suspend fun load(url: String): LoadResponse {
@@ -71,10 +65,11 @@ class DramaFrenProvider : MainAPI() {
         }
         val plot = doc.selectFirst("meta[name=description]")?.attr("content")?.trim()
 
-        return newTvSeriesLoadResponse(title, url, TvType.AsianDrama, emptyList()) {
+        val response: LoadResponse = newTvSeriesLoadResponse(title, url, TvType.AsianDrama, emptyList()) {
             posterUrl = poster
             this.plot = plot
         }
+        return response
     }
 
     override suspend fun loadLinks(
