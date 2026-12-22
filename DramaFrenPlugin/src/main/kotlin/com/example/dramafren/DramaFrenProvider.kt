@@ -40,9 +40,9 @@ class DramaFrenProvider : MainAPI() {
                 fixUrlNull(img.attr("data-src").ifBlank { img.attr("src") })
             }
 
-            val entry: LoadResponse = newTvSeriesLoadResponse(title, href, TvType.AsianDrama, emptyList()) {
+            val entry = newTvSeriesLoadResponse(title, href, TvType.AsianDrama, emptyList()) {
                 posterUrl = poster
-            }
+            } as SearchResponse
             items.add(entry)
         }
         return newHomePageResponse(request.name, items)
@@ -60,9 +60,9 @@ class DramaFrenProvider : MainAPI() {
                 fixUrlNull(img.attr("data-src").ifBlank { img.attr("src") })
             }
 
-            val entry: LoadResponse = newTvSeriesLoadResponse(title, href, TvType.AsianDrama, emptyList()) {
+            val entry = newTvSeriesLoadResponse(title, href, TvType.AsianDrama, emptyList()) {
                 posterUrl = poster
-            }
+            } as SearchResponse
             items.add(entry)
         }
         return items
