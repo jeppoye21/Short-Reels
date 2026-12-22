@@ -8,3 +8,7 @@ cloudstream {
     tvTypes = listOf("AsianDrama", "TvSeries")
     iconUrl = "https://hwztchapter.dramaboxdb.com/data/cppartner/4x2/42x0/420x0/42000036906/42000036906.jpg"
 }
+
+dependencies {
+    // Lagay dito ang module dependencies kung mayroon
+}
