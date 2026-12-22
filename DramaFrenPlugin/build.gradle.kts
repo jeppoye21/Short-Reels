@@ -12,4 +12,5 @@ cloudstream {
 dependencies {
     compileOnly("com.github.recloudstream:cloudstream:-SNAPSHOT")
     compileOnly("com.github.Blatzar:NiceHttp:0.4.11")
+    compileOnly("org.jspecify:jspecify:1.0.0")
 }
