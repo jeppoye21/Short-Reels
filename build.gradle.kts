@@ -32,7 +32,7 @@ subprojects {
     apply(plugin = "com.lagradost.cloudstream3.gradle")
 
     cloudstream {
-        setRepo("repo.json")
+        setRepo("jeppowe21", "Short-Reels", "builds", "repo.json")
     }
 
     extensions.configure<LibraryExtension> {
@@ -55,10 +55,9 @@ subprojects {
         }
     }
 
-    afterEvaluate {
-        dependencies {
-            add("compileOnly", "com.lagradost:cloudstream3:pre-release")
-        }
+    dependencies {
+        val compileOnly by configurations
+        compileOnly("com.lagradost:cloudstream3:pre-release")
     }
 }
 
