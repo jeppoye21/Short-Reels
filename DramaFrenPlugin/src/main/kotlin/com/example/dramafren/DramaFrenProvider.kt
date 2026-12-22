@@ -2,15 +2,15 @@ package com.example.dramafren
 
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
-import org.json.JSONObject
 import java.net.URLEncoder
+import org.json.JSONObject
 
 class DramaFrenProvider : MainAPI() {
     override var mainUrl = "https://dramabox.dramafren.org"
     override var name = "DramaFren (DramaBox)"
-    override val supportedTypes = setOf(TvType.AsianDrama, TvType.TvSeries)
+    override var supportedTypes = setOf(TvType.AsianDrama, TvType.TvSeries)
     override var lang = "en"
-    override val hasMainPage = true
+    override var hasMainPage = true
 
     private val cdnHosts = listOf(
         "https://cdn-dramabox.dramafren.org",
@@ -26,11 +26,12 @@ class DramaFrenProvider : MainAPI() {
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
         val doc = app.get(mainUrl, headers = defaultHeaders).document
-        val items = doc.select("a[href*='page=detail'], a[href*='page=watch']").mapNotNull { el ->
+        val items = doc.select("a[href*='page-detail'], a[href*='page-watch']").mapNotNull { el ->
             val href = fixUrlNull(el.attr("href")) ?: return@mapNotNull null
             val title = el.selectFirst("h2, h3, .title")?.text()?.trim()
-                ?: el.attr("title").ifEmpty { el.text().trim() }
+                ?.takeIf { it.isNotEmpty() } ?: el.attr("title").trim()
             if (title.isBlank()) return@mapNotNull null
+
             val poster = fixUrlNull(el.selectFirst("img")?.attr("src"))
             newTvSearchResponse(title, href, TvType.AsianDrama) {
                 this.posterUrl = poster
@@ -44,11 +45,13 @@ class DramaFrenProvider : MainAPI() {
         val encoded = URLEncoder.encode(query, "UTF-8")
         val searchUrl = "$mainUrl/index.php?page=search&q=$encoded"
         val doc = app.get(searchUrl, headers = defaultHeaders).document
-        return doc.select("a[href*='page=detail'], a[href*='page=watch']").mapNotNull { el ->
+
+        return doc.select("a[href*='page-detail'], a[href*='page-watch']").mapNotNull { el ->
             val href = fixUrlNull(el.attr("href")) ?: return@mapNotNull null
             val title = el.selectFirst("h2, h3, .title")?.text()?.trim()
-                ?: el.attr("title").ifEmpty { el.text().trim() }
+                ?.takeIf { it.isNotEmpty() } ?: el.attr("title").trim()
             if (title.isBlank()) return@mapNotNull null
+
             val poster = fixUrlNull(el.selectFirst("img")?.attr("src"))
             newTvSearchResponse(title, href, TvType.AsianDrama) {
                 this.posterUrl = poster
@@ -58,12 +61,12 @@ class DramaFrenProvider : MainAPI() {
 
     override suspend fun load(url: String): LoadResponse {
         val doc = app.get(url, headers = defaultHeaders).document
-        val title = doc.selectFirst("h1, h2")?.text()?.trim() ?: "DramaBox Series"
+        val title = doc.selectFirst("h1, h2")?.text()?.trim()?.ifEmpty { null } ?: "DramaBox Series"
         val poster = fixUrlNull(doc.selectFirst("meta[property='og:image']")?.attr("content"))
             ?: fixUrlNull(doc.selectFirst("img[src*='dramaboxdb']")?.attr("src"))
         val plot = doc.selectFirst("meta[name='description']")?.attr("content")
 
-        val episodes = doc.select("a[href*='page=watch']").mapNotNull { el ->
+        val episodes = doc.select("a[href*='page-watch']").mapNotNull { el ->
             val epHref = fixUrlNull(el.attr("href")) ?: return@mapNotNull null
             val epNum = Regex("[?&]ep=(\\d+)").find(epHref)?.groupValues?.get(1)?.toIntOrNull()
                 ?: return@mapNotNull null
