@@ -10,5 +10,5 @@ cloudstream {
 }
 
 dependencies {
-    // Lagay dito ang module dependencies kung mayroon
+    compileOnly("com.lagradost:cloudstream3:pre-release")
 }
