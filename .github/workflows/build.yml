@@ -23,9 +23,11 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
 
       - name: Build plugins
-        run: gradle assembleDebug make
+        run: gradle assembleDebug make --stacktrace
 
       - name: Publish builds branch
         uses: peaceiris/actions-gh-pages@v4
