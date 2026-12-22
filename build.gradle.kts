@@ -55,12 +55,13 @@ subprojects {
         }
     }
 
-    dependencies {
-        val compileOnly by configurations
-        compileOnly("com.lagradost:cloudstream3:pre-release")
+    afterEvaluate {
+        dependencies {
+            add("compileOnly", "com.lagradost:cloudstream3:pre-release")
+        }
     }
 }
 
-task<Delete>("clean") {
-    delete(rootProject.layout.buildDirectory)
+tasks.register<Delete>("clean") {
+    delete(layout.buildDirectory)
 }
