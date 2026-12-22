@@ -55,11 +55,7 @@ subprojects {
         }
     }
 
-    afterEvaluate {
-        dependencies {
-            add("compileOnly", "com.github.recloudstream:cloudstream:pre-release")
-        }
-    }
+
 }
 
 tasks.register<Delete>("clean") {
