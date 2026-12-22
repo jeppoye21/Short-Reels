@@ -1,7 +1,6 @@
 package com.example.dramafren
 
 import com.lagradost.cloudstream3.*
-import com.lagradost.cloudstream3.network.CloudflareKiller
 import com.lagradost.cloudstream3.utils.*
 import org.json.JSONObject
 import org.jsoup.nodes.Element
@@ -15,7 +14,12 @@ class DramaFrenProvider : MainAPI() {
     override val hasDownloadSupport = true
     override val supportedTypes = setOf(TvType.AsianDrama, TvType.TvSeries)
 
-    private val cfKiller = CloudflareKiller()
+    // Opsyonal: lagyan mo ng browser User-Agent at cf_clearance cookie kung 403/blangko pa rin
+    private val cfHeaders: Map<String, String> = mapOf(
+        "Referer" to "$mainUrl/"
+        // "User-Agent" to "PASTE_YOUR_BROWSER_USER_AGENT_HERE",
+        // "Cookie" to "cf_clearance=PASTE_YOUR_CF_CLEARANCE_HERE"
+    )
 
     override val mainPage = mainPageOf(
         "$mainUrl/index.php?page=home&p_hist=" to "Recently Watched"
@@ -38,7 +42,7 @@ class DramaFrenProvider : MainAPI() {
         request: MainPageRequest
     ): HomePageResponse {
         val url = "${request.data}$page"
-        val doc = app.get(url, interceptor = cfKiller).document
+        val doc = app.get(url, headers = cfHeaders).document
         val home = doc.select("div.grid a[href*='page=detail']").mapNotNull {
             it.toSearchResult()
         }
@@ -55,7 +59,7 @@ class DramaFrenProvider : MainAPI() {
     override suspend fun search(query: String): List<SearchResponse> {
         val encodedQuery = URLEncoder.encode(query, "UTF-8")
         val url = "$mainUrl/index.php?page=search_result&q=$encodedQuery&lang=en"
-        val doc = app.get(url, interceptor = cfKiller).document
+        val doc = app.get(url, headers = cfHeaders).document
         return doc.select("div.grid a[href*='page=detail']").mapNotNull {
             it.toSearchResult()
         }
@@ -67,7 +71,7 @@ class DramaFrenProvider : MainAPI() {
         val dramaLang = Regex("[?&]lang=([^&]+)").find(url)?.groupValues?.get(1) ?: "en"
 
         val watchUrl = "$mainUrl/index.php?page=watch&id=$id&ep=1&lang=$dramaLang&slug=$slug&sv=1"
-        val doc = app.get(watchUrl, interceptor = cfKiller).document
+        val doc = app.get(watchUrl, headers = cfHeaders).document
 
         val title = doc.selectFirst("div.tk-overlay-bottom h2")?.text()?.trim()
             ?: doc.selectFirst("meta[property='og:title']")?.attr("content")?.substringBefore(" - Full Episodes")
@@ -123,14 +127,11 @@ class DramaFrenProvider : MainAPI() {
         for (sv in 1..3) {
             val apiUrl = "$mainUrl/index.php?action=get_video&id=$id&ep=$ep&lang=$dramaLang&sv=$sv"
             try {
-                val body = app.get(
-                    apiUrl,
-                    headers = mapOf(
-                        "Accept" to "application/json",
-                        "Referer" to "$mainUrl/index.php?page=watch&id=$id&ep=$ep&lang=$dramaLang&sv=$sv"
-                    ),
-                    interceptor = cfKiller
-                ).text
+                val requestHeaders = cfHeaders + mapOf(
+                    "Accept" to "application/json",
+                    "Referer" to "$mainUrl/index.php?page=watch&id=$id&ep=$ep&lang=$dramaLang&sv=$sv"
+                )
+                val body = app.get(apiUrl, headers = requestHeaders).text
 
                 val json = JSONObject(body)
                 if (!json.optBoolean("ok", false)) continue
