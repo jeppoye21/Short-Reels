@@ -1,0 +1,8 @@
+{
+  "name": "Jeppoye Collection",
+  "description": "Short drama plugins for CloudStream",
+  "manifestVersion": 1,
+  "pluginLists": [
+    "https://raw.githubusercontent.com/jeppoye21/Short-Reels/builds/plugins.json"
+  ]
+}
