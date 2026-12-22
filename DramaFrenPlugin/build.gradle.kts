@@ -10,5 +10,5 @@ cloudstream {
 }
 
 dependencies {
-    compileOnly("com.lagradost:cloudstream3:pre-release")
+    compileOnly("com.github.recloudstream:cloudstream:-SNAPSHOT")
 }
