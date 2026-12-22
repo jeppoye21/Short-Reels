@@ -54,11 +54,6 @@ subprojects {
             jvmTarget = "17"
         }
     }
-
-    dependencies {
-        val compileOnly by configurations
-        compileOnly("com.lagradost:cloudstream3:pre-release")
-    }
 }
 
 tasks.register<Delete>("clean") {
