@@ -1,3 +1,4 @@
+import com.android.build.gradle.LibraryExtension
 import com.lagradost.cloudstream3.gradle.CloudstreamExtension
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
@@ -31,10 +32,10 @@ subprojects {
     apply(plugin = "com.lagradost.cloudstream3.gradle")
 
     cloudstream {
-        setRepo(project.rootProject.file("repo.json"))
+        setRepo("repo.json")
     }
 
-    android {
+    extensions.configure<LibraryExtension> {
         namespace = "com.example.shortreels"
         compileSdk = 34
 
@@ -46,11 +47,11 @@ subprojects {
             sourceCompatibility = JavaVersion.VERSION_17
             targetCompatibility = JavaVersion.VERSION_17
         }
+    }
 
-        tasks.withType<KotlinCompile> {
-            kotlinOptions {
-                jvmTarget = "17"
-            }
+    tasks.withType<KotlinCompile>().configureEach {
+        kotlinOptions {
+            jvmTarget = "17"
         }
     }
 
