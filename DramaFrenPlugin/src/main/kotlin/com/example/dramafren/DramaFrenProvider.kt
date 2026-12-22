@@ -1,9 +1,8 @@
-package com.lagradost.cloudstream3.plugins
+package com.example.dramafren
 
-import com.fasterxml.jackson.annotation.JsonProperty
 import com.lagradost.cloudstream3.*
-import com.lagradost.cloudstream3.network.CloudflareKiller
 import com.lagradost.cloudstream3.utils.*
+import org.json.JSONObject
 import org.jsoup.nodes.Element
 import java.net.URLEncoder
 
@@ -14,8 +13,6 @@ class DramaFrenProvider : MainAPI() {
     override var lang = "en"
     override val hasDownloadSupport = true
     override val supportedTypes = setOf(TvType.AsianDrama, TvType.TvSeries)
-
-    private val cfKiller = CloudflareKiller()
 
     override val mainPage = mainPageOf(
         "$mainUrl/index.php?page=home&p_hist=" to "Recently Watched"
@@ -38,7 +35,7 @@ class DramaFrenProvider : MainAPI() {
         request: MainPageRequest
     ): HomePageResponse {
         val url = "${request.data}$page"
-        val doc = app.get(url, interceptor = cfKiller).document
+        val doc = app.get(url).document
         val home = doc.select("div.grid a[href*='page=detail']").mapNotNull {
             it.toSearchResult()
         }
@@ -55,7 +52,7 @@ class DramaFrenProvider : MainAPI() {
     override suspend fun search(query: String): List<SearchResponse> {
         val encodedQuery = URLEncoder.encode(query, "UTF-8")
         val url = "$mainUrl/index.php?page=search_result&q=$encodedQuery&lang=en"
-        val doc = app.get(url, interceptor = cfKiller).document
+        val doc = app.get(url).document
         return doc.select("div.grid a[href*='page=detail']").mapNotNull {
             it.toSearchResult()
         }
@@ -66,9 +63,8 @@ class DramaFrenProvider : MainAPI() {
         val slug = Regex("[?&]slug=([^&]+)").find(url)?.groupValues?.get(1) ?: "drama"
         val dramaLang = Regex("[?&]lang=([^&]+)").find(url)?.groupValues?.get(1) ?: "en"
 
-        // Gamitin natin ang watch page ng Ep 1 para makuha ang title, poster, plot, at buong episode grid
         val watchUrl = "$mainUrl/index.php?page=watch&id=$id&ep=1&lang=$dramaLang&slug=$slug&sv=1"
-        val doc = app.get(watchUrl, interceptor = cfKiller).document
+        val doc = app.get(watchUrl).document
 
         val title = doc.selectFirst("div.tk-overlay-bottom h2")?.text()?.trim()
             ?: doc.selectFirst("meta[property='og:title']")?.attr("content")?.substringBefore(" - Full Episodes")
@@ -92,7 +88,6 @@ class DramaFrenProvider : MainAPI() {
             }
         }
 
-        // Fallback kung sakaling 1 episode lang o hindi nag-render ang sheet-episodes
         val finalEpisodes = episodes.ifEmpty {
             listOf(
                 newEpisode("$id|1|$dramaLang") {
@@ -122,28 +117,33 @@ class DramaFrenProvider : MainAPI() {
 
         var foundAny = false
 
-        // I-check ang Server 1, 2, at 3
         for (sv in 1..3) {
             val apiUrl = "$mainUrl/index.php?action=get_video&id=$id&ep=$ep&lang=$dramaLang&sv=$sv"
             try {
-                val res = app.get(
+                val body = app.get(
                     apiUrl,
                     headers = mapOf(
                         "Accept" to "application/json",
                         "Referer" to "$mainUrl/index.php?page=watch&id=$id&ep=$ep&lang=$dramaLang&sv=$sv"
-                    ),
-                    interceptor = cfKiller
-                ).parsedSafe<GetVideoResponse>() ?: continue
+                    )
+                ).text
 
-                if (res.ok != true || res.videoUrl.isNullOrBlank()) continue
+                val json = JSONObject(body)
+                if (!json.optBoolean("ok", false)) continue
+                val videoUrl = json.optString("videoUrl", "").trim()
+                if (videoUrl.isBlank()) continue
 
-                // 1. I-load ang mga subtitles (isang beses lang para hindi mag-duplicate sa player)
-                if (!foundAny && !res.subtitles.isNullOrEmpty()) {
-                    res.subtitles.forEachIndexed { index, sub ->
-                        if (!sub.url.isNullOrBlank()) {
-                            val subCode = sub.subtitleLanguage ?: dramaLang
-                            // Gamitin ang proxy_sub ng site para walang CORS/403 issues
-                            val subProxyUrl = "$mainUrl/index.php?action=proxy_sub&id=$id&ep=$ep&sv=$sv&lang=$dramaLang&sub=$index"
+                val isHls = json.optBoolean("isHls", false)
+
+                if (!foundAny) {
+                    val subs = json.optJSONArray("subtitles")
+                    if (subs != null) {
+                        for (i in 0 until subs.length()) {
+                            val subObj = subs.optJSONObject(i) ?: continue
+                            val subUrl = subObj.optString("url", "").trim()
+                            if (subUrl.isBlank()) continue
+                            val subCode = subObj.optString("subtitleLanguage", dramaLang)
+                            val subProxyUrl = "$mainUrl/index.php?action=proxy_sub&id=$id&ep=$ep&sv=$sv&lang=$dramaLang&sub=$i"
                             subtitleCallback.invoke(
                                 SubtitleFile(
                                     lang = getLanguageLabel(subCode),
@@ -154,13 +154,12 @@ class DramaFrenProvider : MainAPI() {
                     }
                 }
 
-                // 2. I-load ang main videoUrl
-                val mainIsM3u8 = res.isHls == true || res.videoUrl.contains(".m3u8", ignoreCase = true)
+                val mainIsM3u8 = isHls || videoUrl.contains(".m3u8", ignoreCase = true)
                 callback.invoke(
                     newExtractorLink(
                         source = name,
                         name = "Server $sv (Auto)",
-                        url = res.videoUrl,
+                        url = videoUrl,
                         type = if (mainIsM3u8) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
                     ) {
                         this.referer = "$mainUrl/"
@@ -169,25 +168,29 @@ class DramaFrenProvider : MainAPI() {
                 )
                 foundAny = true
 
-                // 3. I-load ang iba pang qualities (720p, 1080p, etc.) kung meron
-                res.qualities?.forEach { q ->
-                    if (!q.url.isNullOrBlank() && q.url != res.videoUrl) {
-                        val qIsM3u8 = q.url.contains(".m3u8", ignoreCase = true)
+                val qualities = json.optJSONArray("qualities")
+                if (qualities != null) {
+                    for (i in 0 until qualities.length()) {
+                        val qObj = qualities.optJSONObject(i) ?: continue
+                        val qUrl = qObj.optString("url", "").trim()
+                        if (qUrl.isBlank() || qUrl == videoUrl) continue
+                        val qLabel = qObj.optString("quality", "HD")
+                        val qIsM3u8 = qUrl.contains(".m3u8", ignoreCase = true)
                         callback.invoke(
                             newExtractorLink(
                                 source = name,
-                                name = "Server $sv (${q.quality ?: "HD"})",
-                                url = q.url,
+                                name = "Server $sv ($qLabel)",
+                                url = qUrl,
                                 type = if (qIsM3u8) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
                             ) {
                                 this.referer = "$mainUrl/"
-                                this.quality = getQualityFromName(q.quality)
+                                this.quality = getQualityFromName(qLabel)
                             }
                         )
                     }
                 }
             } catch (_: Exception) {
-                // Skip kapag down ang isang server
+                // Skip kapag down ang server o naka-challenge
             }
         }
 
@@ -213,22 +216,4 @@ class DramaFrenProvider : MainAPI() {
             else -> code.uppercase()
         }
     }
-
-    data class GetVideoResponse(
-        @JsonProperty("ok") val ok: Boolean? = null,
-        @JsonProperty("videoUrl") val videoUrl: String? = null,
-        @JsonProperty("isHls") val isHls: Boolean? = null,
-        @JsonProperty("qualities") val qualities: List<VideoQuality>? = null,
-        @JsonProperty("subtitles") val subtitles: List<VideoSubtitle>? = null
-    )
-
-    data class VideoQuality(
-        @JsonProperty("quality") val quality: String? = null,
-        @JsonProperty("url") val url: String? = null
-    )
-
-    data class VideoSubtitle(
-        @JsonProperty("url") val url: String? = null,
-        @JsonProperty("subtitleLanguage") val subtitleLanguage: String? = null
-    )
 }
