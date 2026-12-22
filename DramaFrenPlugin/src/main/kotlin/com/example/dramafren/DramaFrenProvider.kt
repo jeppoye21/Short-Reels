@@ -1,6 +1,7 @@
 package com.example.dramafren
 
 import com.lagradost.cloudstream3.*
+import com.lagradost.cloudstream3.network.CloudflareKiller
 import com.lagradost.cloudstream3.utils.*
 import org.json.JSONObject
 import org.jsoup.nodes.Element
@@ -13,6 +14,8 @@ class DramaFrenProvider : MainAPI() {
     override var lang = "en"
     override val hasDownloadSupport = true
     override val supportedTypes = setOf(TvType.AsianDrama, TvType.TvSeries)
+
+    private val cfKiller = CloudflareKiller()
 
     override val mainPage = mainPageOf(
         "$mainUrl/index.php?page=home&p_hist=" to "Recently Watched"
@@ -35,7 +38,7 @@ class DramaFrenProvider : MainAPI() {
         request: MainPageRequest
     ): HomePageResponse {
         val url = "${request.data}$page"
-        val doc = app.get(url).document
+        val doc = app.get(url, interceptor = cfKiller).document
         val home = doc.select("div.grid a[href*='page=detail']").mapNotNull {
             it.toSearchResult()
         }
@@ -52,7 +55,7 @@ class DramaFrenProvider : MainAPI() {
     override suspend fun search(query: String): List<SearchResponse> {
         val encodedQuery = URLEncoder.encode(query, "UTF-8")
         val url = "$mainUrl/index.php?page=search_result&q=$encodedQuery&lang=en"
-        val doc = app.get(url).document
+        val doc = app.get(url, interceptor = cfKiller).document
         return doc.select("div.grid a[href*='page=detail']").mapNotNull {
             it.toSearchResult()
         }
@@ -64,7 +67,7 @@ class DramaFrenProvider : MainAPI() {
         val dramaLang = Regex("[?&]lang=([^&]+)").find(url)?.groupValues?.get(1) ?: "en"
 
         val watchUrl = "$mainUrl/index.php?page=watch&id=$id&ep=1&lang=$dramaLang&slug=$slug&sv=1"
-        val doc = app.get(watchUrl).document
+        val doc = app.get(watchUrl, interceptor = cfKiller).document
 
         val title = doc.selectFirst("div.tk-overlay-bottom h2")?.text()?.trim()
             ?: doc.selectFirst("meta[property='og:title']")?.attr("content")?.substringBefore(" - Full Episodes")
@@ -125,7 +128,8 @@ class DramaFrenProvider : MainAPI() {
                     headers = mapOf(
                         "Accept" to "application/json",
                         "Referer" to "$mainUrl/index.php?page=watch&id=$id&ep=$ep&lang=$dramaLang&sv=$sv"
-                    )
+                    ),
+                    interceptor = cfKiller
                 ).text
 
                 val json = JSONObject(body)
@@ -190,7 +194,6 @@ class DramaFrenProvider : MainAPI() {
                     }
                 }
             } catch (_: Exception) {
-                // Skip kapag down ang server o naka-challenge
             }
         }
 
