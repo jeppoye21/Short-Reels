@@ -11,4 +11,6 @@ cloudstream {
 
 dependencies {
     compileOnly("com.github.recloudstream:cloudstream:-SNAPSHOT")
+    implementation("com.lagradost:nicehttp:0.4.11")
 }
+
